@@ -320,7 +320,11 @@ final class NetherNetSession implements TransportSession{
 		}
 		$segments = max(1, intdiv($length + $this->maxMessagePayload - 1, $this->maxMessagePayload));
 		if($segments > self::MAX_SEGMENTS){
-			throw new \InvalidArgumentException("Payload of $length bytes requires $segments segments (max " . self::MAX_SEGMENTS . ")");
+			//how much fits in one message is what the peer announced, so this is its doing and not the
+			//caller's: the session is given up on, and nothing is thrown at code serving everyone else
+			$this->closeWithError("the peer accepts messages too small for a packet of $length bytes");
+
+			return;
 		}
 		$remaining = $segments - 1;
 		for($offset = 0; $offset === 0 || $offset < $length; $offset += $this->maxMessagePayload){
