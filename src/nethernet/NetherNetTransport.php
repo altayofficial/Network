@@ -1005,7 +1005,10 @@ final class NetherNetTransport implements NameableTransport, AddressBlockingTran
 		});
 
 		$offer = $signal->data;
-		$connection->setRemoteDescription(new RTCSessionDescription($offer, "offer"))
+		//The library adds every candidate line of a description it is given, whatever their number and
+		//wherever they point, and sends its checks there. It gets the offer without them: the candidates
+		//go through addOfferedCandidates() below, which counts them and refuses the addresses it must
+		$connection->setRemoteDescription(new RTCSessionDescription(SessionDescription::withoutCandidates($offer), "offer"))
 			->then(function() use ($connection, $offer, $connectionId, $address) : void{
 				$this->addOfferedCandidates($connection, $offer, $connectionId);
 				$this->addInferredCandidates($connection, $offer, $connectionId, $address);
