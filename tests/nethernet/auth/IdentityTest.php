@@ -106,6 +106,16 @@ final class IdentityTest extends TestCase{
 		$assertion->verify($offer);
 	}
 
+	public function testExtraFingerprintOnAFirstLineSetApartByWhitespaceRejected() : void{
+		$offer = $this->buildClientOffer($this->fingerprint("cert"));
+		//the sdp parser trims the description first, so to it this is a fingerprint line like any other
+		$offer = " a=fingerprint:sha-256 " . $this->fingerprint("evil") . "\r\n" . $offer;
+		$assertion = ClientIdentityAssertion::fromSdp($offer);
+		self::assertNotNull($assertion);
+		$this->expectException(IdentityException::class);
+		$assertion->verify($offer);
+	}
+
 	public function testMalformedFingerprintLineHasNoCanonicalPayload() : void{
 		$fp = $this->fingerprint("cert");
 		self::assertNotNull(SdpFingerprints::canonicalPayload($this->sdp($fp)));

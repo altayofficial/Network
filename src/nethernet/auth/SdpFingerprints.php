@@ -35,21 +35,31 @@ final class SdpFingerprints{
 	 * Builds the canonical JSON payload covering the DTLS fingerprints of an SDP,
 	 * matching the format vanilla signs in the identity assertion.
 	 *
+	 * Lines are found exactly the way the sdp parser finds them (trim, split on CRLF, attribute name up
+	 * to the first colon). A line the parser reads and this misses gets trusted by dtls unsigned.
+	 *
 	 * Returns null if the SDP has no fingerprints, or if any of its fingerprint lines isn't exactly
 	 * "<algorithm> <digest>".
 	 */
 	public static function canonicalPayload(string $sdp) : ?string{
-		if(preg_match_all('/^a=fingerprint:(.*)$/m', $sdp, $lines) === 0){
-			return null;
-		}
 		$parts = [];
-		foreach($lines[1] as $line){
-			//a line skipped here could still be picked up by the sdp parser and trusted by dtls without
-			//ever being covered by the signature, so one malformed line rejects the whole thing
-			if(preg_match('/^(\S+) (\S+)\r?$/', $line, $match) !== 1){
+		//yeah, the parser trims first, so " a=fingerprint:..." at offset 0 is a real line to it
+		foreach(explode("\r\n", trim($sdp)) as $line){
+			if(!str_starts_with($line, "a=")){
+				continue;
+			}
+			$attribute = explode(":", substr($line, 2), 2);
+			if($attribute[0] !== "fingerprint"){
+				continue;
+			}
+			//the parser might still take a malformed line, so one of them rejects the whole thing
+			if(preg_match('/^(\S+) (\S+)\z/', $attribute[1] ?? "", $match) !== 1){
 				return null;
 			}
 			$parts[] = '{"algorithm":' . json_encode($match[1]) . ',"digest":' . json_encode($match[2]) . '}';
+		}
+		if($parts === []){
+			return null;
 		}
 		return '{"fingerprint":[' . implode(",", $parts) . ']}';
 	}
