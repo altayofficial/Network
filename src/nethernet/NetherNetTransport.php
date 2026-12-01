@@ -103,7 +103,7 @@ final class NetherNetTransport implements NameableTransport, AddressBlockingTran
 	 * something.
 	 */
 	private const MAX_PENDING_NEGOTIATIONS = 64;
-	private const MAX_NEGOTIATIONS_PER_ADDRESS = 32;
+	private const MAX_NEGOTIATIONS_PER_ADDRESS = 8;
 	private const MAX_REMOTE_CANDIDATES = 32;
 
 	private int $maxPendingNegotiations = self::MAX_PENDING_NEGOTIATIONS;
@@ -798,6 +798,31 @@ final class NetherNetTransport implements NameableTransport, AddressBlockingTran
 		return $count;
 	}
 
+	/**
+	 * Picks the negotiation to give up when the table is full and $address wants in: the oldest one of
+	 * the address holding the most, as long as that address holds at least two more than $address.
+	 * Null means $address has no better claim than anyone already in, so it should be refused.
+	 */
+	private function findEvictableNegotiation(string $address) : ?string{
+		$held = [];
+		$oldest = [];
+		foreach($this->pending as $connectionId => $entry){
+			if($entry["outgoing"] || $entry["address"] === ""){
+				continue;
+			}
+			$held[$entry["address"]] = ($held[$entry["address"]] ?? 0) + 1;
+			$oldest[$entry["address"]] ??= (string) $connectionId;
+		}
+		if(count($held) === 0){
+			return null;
+		}
+		$most = max($held);
+		if($most < ($held[$address] ?? 0) + 2){
+			return null;
+		}
+		return $oldest[(string) array_search($most, $held, true)];
+	}
+
 	private function handleDatagram(string $buffer, string $address, int $port) : void{
 		if($this->isBlocked($address)){
 			return;
@@ -939,7 +964,7 @@ final class NetherNetTransport implements NameableTransport, AddressBlockingTran
 		if($this->isBlocked($address)){
 			return;
 		}
-		if(count($this->pending) >= $this->maxPendingNegotiations){
+		if(count($this->pending) >= $this->maxPendingNegotiations && $this->findEvictableNegotiation($address) === null){
 			$this->logger->debug("Rejecting connection $connectionId from $address:$port: " . count($this->pending) . " negotiations already in flight");
 			$sink->write(self::errorSignal($connectionId, SignalErrorCode::FAILED_TO_CREATE_PEER_CONNECTION));
 			return;
@@ -975,6 +1000,15 @@ final class NetherNetTransport implements NameableTransport, AddressBlockingTran
 			$this->logger->error("Failed to create peer connection: " . $e->getMessage());
 			$sink->write(self::errorSignal($connectionId, SignalErrorCode::FAILED_TO_CREATE_PEER_CONNECTION));
 			return;
+		}
+		//only now that the offer checks out may it push someone else out, otherwise an offer that gets
+		//refused anyway could clear the table one negotiation at a time without ever holding a place
+		if(count($this->pending) >= $this->maxPendingNegotiations){
+			$evicted = $this->findEvictableNegotiation($address);
+			if($evicted !== null){
+				$this->logger->debug("Dropping pending negotiation $evicted to make room for $address");
+				$this->dropConnection($evicted, "negotiation table full", SignalErrorCode::FAILED_TO_CREATE_PEER_CONNECTION);
+			}
 		}
 		$this->logger->debug("Incoming NetherNet connection $connectionId from $address:$port (network ID $senderNetworkId)");
 		$this->pending[$connectionId] = [
