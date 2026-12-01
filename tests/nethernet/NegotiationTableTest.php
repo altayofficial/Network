@@ -38,7 +38,7 @@ final class NegotiationTableTest extends TestCase{
 		$this->transport?->shutdown();
 	}
 
-	private function offer(string $connectionId, string $address) : void{
+	private function offer(string $connectionId, string $address, ?bool $requireIdentity = null) : void{
 		$sdp = "v=0\r\n" .
 			"o=- 1 2 IN IP4 127.0.0.1\r\n" .
 			"s=-\r\nt=0 0\r\n" .
@@ -53,7 +53,7 @@ final class NegotiationTableTest extends TestCase{
 				$this->errors[$connectionId][] = $signal;
 			}
 		});
-		$this->transport?->acceptOffer(new Signal(Signal::TYPE_OFFER, $connectionId, $sdp), 999, $address, 19132, $sink);
+		$this->transport?->acceptOffer(new Signal(Signal::TYPE_OFFER, $connectionId, $sdp), 999, $address, 19132, $sink, $requireIdentity);
 	}
 
 	public function testAnotherAddressTakesTheOldestPlaceOfTheOneHoldingTheMost() : void{
@@ -80,6 +80,19 @@ final class NegotiationTableTest extends TestCase{
 		$this->offer("c2", "198.51.100.3");
 
 		self::assertSame(["a1", "c2"], array_keys($this->errors));
+	}
+
+	public function testAnOfferThatIsRefusedTakesNoPlace() : void{
+		$this->offer("a1", "198.51.100.1");
+		$this->offer("a2", "198.51.100.1");
+		$this->offer("a3", "198.51.100.1");
+		$this->offer("b1", "198.51.100.2");
+
+		//no identity assertion while one is required, so this gets refused after the table checks
+		$this->offer("c1", "198.51.100.3", requireIdentity: true);
+
+		self::assertSame(["c1"], array_keys($this->errors));
+		self::assertSame((string) SignalErrorCode::IDENTITY_NOT_ALLOWED->value, $this->errors["c1"][0]->data);
 	}
 
 	public function testNothingIsTakenWhenEveryAddressHoldsOnePlace() : void{
