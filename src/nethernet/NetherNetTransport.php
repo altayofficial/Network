@@ -103,7 +103,7 @@ final class NetherNetTransport implements NameableTransport, AddressBlockingTran
 	 * something.
 	 */
 	private const MAX_PENDING_NEGOTIATIONS = 64;
-	private const MAX_NEGOTIATIONS_PER_ADDRESS = 32;
+	private const MAX_NEGOTIATIONS_PER_ADDRESS = 8;
 	private const MAX_REMOTE_CANDIDATES = 32;
 
 	private int $maxPendingNegotiations = self::MAX_PENDING_NEGOTIATIONS;
