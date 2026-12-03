@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace altay\network\tests\nethernet;
 
+use altay\network\nethernet\discovery\DiscoveryAcknowledgementPacket;
+use altay\network\nethernet\discovery\DiscoveryCodec;
+use altay\network\nethernet\discovery\DiscoveryMessagePacket;
+use altay\network\nethernet\discovery\DiscoveryPacket;
+use altay\network\nethernet\discovery\DiscoveryReliablePacket;
 use altay\network\nethernet\NetherNetTransport;
 use altay\network\nethernet\ServerData;
 use altay\network\transport\Transport;
@@ -199,6 +204,94 @@ final class DialRoundTripTest extends TestCase{
 		self::assertSame("127.0.0.1", $events->raw[0][0]);
 		self::assertSame("\xfe\xfdquery", $events->raw[0][2]);
 		self::assertSame("pong", $reply);
+	}
+
+	public function testReliableMessagesAreAcknowledgedEveryTime() : void{
+		$this->listening = new NetherNetTransport(new DiscardingLogger(), self::LISTEN_NETWORK, new ServerData("Altay", levelName: "World"), "127.0.0.1", self::LISTEN_PORT);
+		$this->listening->start(new RecordingListener());
+
+		$peer = self::rawPeer(self::SECOND_DIAL_PORT);
+		try{
+			$reliable = new DiscoveryReliablePacket(self::LISTEN_NETWORK, 77, 5, self::DIAL_NETWORK, new DiscoveryMessagePacket(self::LISTEN_NETWORK, "Ping"));
+			$datagram = DiscoveryCodec::marshal($reliable, self::DIAL_NETWORK);
+			//the second copy is what a peer sends when our acknowledgement got lost
+			for($i = 0; $i < 2; $i++){
+				socket_sendto($peer, $datagram, strlen($datagram), 0, "127.0.0.1", self::LISTEN_PORT);
+				$ack = self::receiveFrom($peer, $this->listening);
+				self::assertInstanceOf(DiscoveryAcknowledgementPacket::class, $ack);
+				self::assertSame(self::DIAL_NETWORK, $ack->recipientId);
+				self::assertSame(77, $ack->nonce);
+				self::assertSame(5, $ack->sequence);
+			}
+		}finally{
+			socket_close($peer);
+		}
+	}
+
+	public function testDialSignalsReliablyOnceThePeerDoes() : void{
+		$logger = new DiscardingLogger();
+
+		$listeningEvents = new RecordingListener();
+		$this->listening = new NetherNetTransport($logger, self::LISTEN_NETWORK, new ServerData("Altay", levelName: "World"), "127.0.0.1", self::LISTEN_PORT);
+		$this->listening->start($listeningEvents);
+
+		//nothing we ship starts reliable on its own, retail does. Pretend to be it once so the listener
+		//answers the dial reliably, which in turn gets the dialler answering in kind
+		$peer = self::rawPeer(self::SECOND_DIAL_PORT);
+		try{
+			$datagram = DiscoveryCodec::marshal(new DiscoveryReliablePacket(self::LISTEN_NETWORK, 1, 1, self::DIAL_NETWORK, new DiscoveryMessagePacket(self::LISTEN_NETWORK, "Ping")), self::DIAL_NETWORK);
+			socket_sendto($peer, $datagram, strlen($datagram), 0, "127.0.0.1", self::LISTEN_PORT);
+			self::assertInstanceOf(DiscoveryAcknowledgementPacket::class, self::receiveFrom($peer, $this->listening));
+		}finally{
+			socket_close($peer);
+		}
+
+		$diallingEvents = new RecordingListener();
+		$this->dialling = new NetherNetTransport($logger, self::DIAL_NETWORK, new ServerData("Client", levelName: "-"), "127.0.0.1", self::DIAL_PORT);
+		$this->dialling->start($diallingEvents);
+		$this->dialling->getAddressBook()->remember(self::LISTEN_NETWORK, "127.0.0.1", self::LISTEN_PORT, time());
+		$session = $this->dialling->dial(self::LISTEN_NETWORK);
+
+		$deadline = microtime(true) + self::TIMEOUT;
+		$sent = false;
+		while(microtime(true) < $deadline){
+			$this->listening->tick();
+			$this->dialling->tick();
+			if(!$sent && $diallingEvents->opened && $listeningEvents->opened){
+				$session->sendPacket("over reliable signalling");
+				$sent = true;
+			}
+			if($sent && count($listeningEvents->packets) >= 1){
+				break;
+			}
+			usleep(20000);
+		}
+
+		self::assertTrue($diallingEvents->opened && $listeningEvents->opened, "the session never opened");
+		self::assertSame(["over reliable signalling"], $listeningEvents->packets);
+	}
+
+	private static function rawPeer(int $port) : \Socket{
+		$socket = socket_create(AF_INET, SOCK_DGRAM, SOL_UDP);
+		self::assertNotFalse($socket);
+		self::assertTrue(socket_bind($socket, "127.0.0.1", $port));
+		socket_set_nonblock($socket);
+		return $socket;
+	}
+
+	private static function receiveFrom(\Socket $socket, NetherNetTransport $server) : ?DiscoveryPacket{
+		$deadline = microtime(true) + 5;
+		while(microtime(true) < $deadline){
+			$server->tick();
+			$buffer = "";
+			$address = "";
+			$port = 0;
+			if(@socket_recvfrom($socket, $buffer, 65535, 0, $address, $port) > 0){
+				return DiscoveryCodec::unmarshal($buffer)[0] ?? null;
+			}
+			usleep(10000);
+		}
+		return null;
 	}
 }
 
