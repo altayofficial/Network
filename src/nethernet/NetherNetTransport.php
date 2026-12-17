@@ -1562,7 +1562,9 @@ final class NetherNetTransport implements NameableTransport, AddressBlockingTran
 	 */
 	private static function localIpv4Addresses() : array{
 		$addresses = [];
-		foreach(net_get_interfaces() ?: [] as $interface){
+		//sandboxes like Android deny getifaddrs(), so this warns and returns false. Binding then just
+		//waits for ICE, which is better than failing to start
+		foreach(@net_get_interfaces() ?: [] as $interface){
 			foreach($interface["unicast"] ?? [] as $unicast){
 				$address = $unicast["address"] ?? null;
 				if(is_string($address) && filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false){
