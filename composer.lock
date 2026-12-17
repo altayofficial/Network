@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "0d655ef955356f1110926d00d54d2e9a",
+    "content-hash": "b8e4a74199fc61033d2cac26daa8ccec",
     "packages": [
         {
             "name": "altayofficial/binaryutils",
@@ -262,16 +262,16 @@
         },
         {
             "name": "altayofficial/webrtc",
-            "version": "1.9.7",
+            "version": "1.9.8",
             "source": {
                 "type": "git",
                 "url": "https://github.com/altayofficial/webrtc.git",
-                "reference": "89ad0ca6428ef95906f77ae83bd827d072d9cd87"
+                "reference": "2daa1a638a970926a9f416083b483de09e659878"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/altayofficial/webrtc/zipball/89ad0ca6428ef95906f77ae83bd827d072d9cd87",
-                "reference": "89ad0ca6428ef95906f77ae83bd827d072d9cd87",
+                "url": "https://api.github.com/repos/altayofficial/webrtc/zipball/2daa1a638a970926a9f416083b483de09e659878",
+                "reference": "2daa1a638a970926a9f416083b483de09e659878",
                 "shasum": ""
             },
             "require": {
@@ -334,10 +334,10 @@
             "description": "A WebRTC library designed special for Altay family",
             "support": {
                 "issues": "https://github.com/altayofficial/webrtc/issues",
-                "source": "https://github.com/altayofficial/webrtc/tree/1.9.7"
+                "source": "https://github.com/altayofficial/webrtc/tree/1.9.8"
             },
-            "time": "2026-12-01T14:04:44+00:00",
-            "published-time": "2026-12-01T14:10:27+00:00"
+            "time": "2026-12-17T12:45:47+00:00",
+            "published-time": "2026-12-17T12:45:53+00:00"
         },
         {
             "name": "brick/math",
